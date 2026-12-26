@@ -8,8 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-title" content="文献">
-<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1c1e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
 <title>文献</title>
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -23,9 +22,11 @@
 <section id="setup" class="screen hidden">
   <form id="setup-form" class="card" autocomplete="off">
     <h1>文献</h1>
-    <p>Dropbox にある文献コレクションを、この端末で検索して読みます。Dropbox のファイルは<strong>読むだけ</strong>で、変更しません。</p>
+    <p>Dropbox にある文献コレクションを、この端末で検索して読み、PDF に書き込みます。</p>
     <label>アプリキー（App key）<input id="set-key" required autocapitalize="off" spellcheck="false"></label>
     <label>Dropbox のフォルダ<input id="set-folder" required autocapitalize="off" spellcheck="false" placeholder="/フォルダ/文献"></label>
+    <label class="check"><input type="checkbox" id="set-write" checked> PDF に書き込む</label>
+    <p class="muted small">オンにするには、先に <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener noreferrer">Dropbox App Console</a> の「Permissions」タブで <code>files.content.write</code> にチェックを入れて「Submit」を押しておきます。このアプリが変えるのは、書き込みをした PDF だけです。オフのときは読むだけになります。</p>
     <label class="check"><input type="checkbox" id="set-stay"> ログインしたままにする</label>
     <p class="muted small">オフのときは約 4 時間でログインが切れます（保存済みの文献は、切れたあとも読めます）。オンにするのは、自分だけが使い、画面ロックをかけている端末に限ってください。</p>
     <div class="row"><button type="submit">Dropbox にログイン</button><button type="button" class="plain" id="by-hand">コードを貼り付けてログイン</button></div>
@@ -40,44 +41,54 @@
 
 <section id="library" class="screen hidden">
   <header class="bar">
+    <button id="filter-btn" class="tool" data-icon="filter" aria-pressed="false"><span class="label">絞り込み</span><small id="filter-n"></small></button>
     <input id="q" type="search" placeholder="検索（著者・題名・全文）" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="検索">
-    <button id="filter-btn" class="plain">絞り込み</button>
-    <select id="sort" aria-label="並べ替え">
-      <option value="best">関連順</option><option value="author">著者順</option><option value="new">年の新しい順</option><option value="added">追加した順</option>
-    </select>
-    <button id="settings-btn" class="plain" aria-label="設定">設定</button>
+    <button id="sort-btn" class="tool" aria-label="並べ替え"></button>
+    <button id="view-btn" class="tool" data-icon="columns" aria-label="表示する項目"><span class="label">表示</span></button>
+    <button id="settings-btn" class="ib" data-icon="gear" aria-label="設定"></button>
   </header>
-  <div id="chips"></div>
   <div id="sync" class="hidden" role="status"><span id="sync-text"></span><progress id="sync-bar" max="1" value="0"></progress></div>
   <div class="split">
-    <div id="list"><p id="count" class="muted small" role="status"></p><div id="rows"></div><div id="more"></div></div>
+    <aside id="filters" class="hidden"><div class="head"><h2>絞り込み</h2><button id="filters-close" class="ib" data-icon="close" aria-label="閉じる"></button></div><div class="in"></div></aside>
+    <main id="main"><div id="top-line"><p id="count" class="muted small" role="status"></p><div id="chips"></div></div>
+      <div id="list"><div id="list-box"></div><div id="more"></div></div></main>
     <article id="detail"></article>
   </div>
 </section>
 
 <section id="reader" class="screen hidden">
   <header class="bar">
-    <button id="rd-back" class="plain">‹ 戻る</button>
+    <button id="rd-back" class="ib" data-icon="back" aria-label="一覧に戻る"></button>
+    <button id="rd-page" aria-label="ページを指定して移動"></button>
     <strong id="rd-title"></strong>
-    <button id="rd-page" class="plain" aria-label="ページを指定して移動"></button>
-    <button id="rd-minus" class="plain" aria-label="縮小">－</button>
-    <button id="rd-fit" class="plain">幅</button>
-    <button id="rd-plus" class="plain" aria-label="拡大">＋</button>
-    <button id="rd-side-btn" class="plain">パネル</button>
+    <div class="group" id="rd-write">
+      <div id="rd-tools" role="toolbar" aria-label="書き込みの道具"></div>
+      <button id="rd-color" class="ib" aria-label="色と太さ"><span class="drop"></span></button>
+      <button id="rd-undo" class="ib" data-icon="undo" aria-label="元に戻す"></button>
+      <button id="rd-redo" class="ib" data-icon="redo" aria-label="やり直す"></button>
+    </div>
+    <div class="group end">
+      <button id="rd-save" class="ib"></button>
+      <button id="rd-find" class="ib" data-icon="search" aria-label="この文献の中を検索"></button>
+      <button id="rd-more" class="ib" data-icon="more" aria-label="表示の設定"></button>
+      <button id="rd-side-btn" class="ib" data-icon="panel" aria-label="パネル" aria-pressed="false"></button>
+    </div>
   </header>
   <div class="split">
     <div id="pdf"></div>
     <aside id="rd-side" class="hidden">
       <nav id="rd-tabs">
-        <button data-tab="found">検索</button><button data-tab="marks">ハイライト</button><button data-tab="toc">目次</button><button data-tab="about">概要</button>
+        <button data-tab="found">検索</button><button data-tab="marks">書き込み</button><button data-tab="toc">目次</button><button data-tab="about">概要</button>
+        <button id="rd-side-close" class="ib" data-icon="close" aria-label="閉じる"></button>
       </nav>
       <div id="rd-body"></div>
     </aside>
+    <button id="rd-return" class="hidden"></button>
+    <div id="rd-pick" class="hidden" role="toolbar" aria-label="選んだ文字"></div>
   </div>
   <div id="rd-msg" class="hidden"></div>
 </section>
 
-<dialog id="filters"></dialog>
 <dialog id="settings"></dialog>
 <div id="toast" class="hidden" role="status"></div>
 </body>
